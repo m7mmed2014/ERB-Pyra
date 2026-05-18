@@ -1,12 +1,12 @@
 import {
-  X, Save, User, MapPin, Cpu, HardDrive, Monitor, Wifi, Lock, FileText, Tag, Receipt,
+  X, Save, User, MapPin, Cpu, HardDrive, Monitor, Wifi, Lock, FileText, Tag, Receipt, Send
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useState, useEffect } from 'react';
 import QRCode from 'react-qr-code';
 import { LOCATIONS, STATUSES } from '@/utils/constants';
 import { useSession } from 'next-auth/react';
-import { generateHandoverPDF } from '@/utils/generatePDF';
+import { generateHandoverPDF, generateTransferPDF } from '@/utils/generatePDF';
 
 export default function AssetModal({ asset, onClose }) {
   const { data: session } = useSession();
@@ -15,6 +15,13 @@ export default function AssetModal({ asset, onClose }) {
   const [form, setForm] = useState(asset);
   const [loading, setLoading] = useState(false);
   const [showQR, setShowQR] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const [transferDetails, setTransferDetails] = useState({
+    fromLocation: asset.location || '',
+    toLocation: '',
+    fromEmployee: asset.employee || '',
+    toEmployee: '',
+  });
 
   // Lock body scroll and snap viewport to top when modal opens
   useEffect(() => {
@@ -115,7 +122,23 @@ export default function AssetModal({ asset, onClose }) {
             )}
             {isAdmin && (
               <button
-                onClick={() => setEditing(!editing)}
+                onClick={() => {
+                  setTransferring(!transferring);
+                  setEditing(false);
+                }}
+                className={`flex items-center gap-2 px-5 py-3 rounded-2xl font-black text-xs tracking-widest uppercase transition-all ${
+                  transferring ? 'bg-slate-100 text-slate-600' : 'bg-purple-50 text-purple-600 hover:bg-purple-100'
+                }`}
+              >
+                <Send size={14} /> {transferring ? 'CANCEL' : 'TRANSFER'}
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                onClick={() => {
+                  setEditing(!editing);
+                  setTransferring(false);
+                }}
                 className={`px-6 py-3 rounded-2xl font-black text-xs tracking-widest uppercase transition-all ${
                   editing ? 'bg-slate-100 text-slate-600' : 'bg-orange-50 text-orange-600 hover:bg-orange-100'
                 }`}
@@ -138,6 +161,73 @@ export default function AssetModal({ asset, onClose }) {
           </div>
         </div>
 
+        {transferring ? (
+          <div className="p-8 space-y-6">
+            <h3 className="text-xl font-black text-slate-900">Transfer Asset</h3>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-[9px] text-slate-400 font-black uppercase tracking-widest mb-1 block">From Location</label>
+                <input type="text" readOnly value={transferDetails.fromLocation} className="w-full bg-slate-100 border border-slate-200 rounded-xl py-3 px-4 text-slate-500 font-bold text-sm outline-none cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-[9px] text-slate-400 font-black uppercase tracking-widest mb-1 block">To Location</label>
+                <select
+                  value={transferDetails.toLocation}
+                  onChange={(e) => setTransferDetails({ ...transferDetails, toLocation: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-4 text-slate-900 font-bold text-sm outline-none focus:border-purple-500 transition-all appearance-none"
+                >
+                  <option value="">Select Location...</option>
+                  {LOCATIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[9px] text-slate-400 font-black uppercase tracking-widest mb-1 block">From Employee</label>
+                <input type="text" readOnly value={transferDetails.fromEmployee} className="w-full bg-slate-100 border border-slate-200 rounded-xl py-3 px-4 text-slate-500 font-bold text-sm outline-none cursor-not-allowed" />
+              </div>
+              <div>
+                <label className="text-[9px] text-slate-400 font-black uppercase tracking-widest mb-1 block">To Employee</label>
+                <input
+                  type="text"
+                  placeholder="New Employee (Optional)"
+                  value={transferDetails.toEmployee}
+                  onChange={(e) => setTransferDetails({ ...transferDetails, toEmployee: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl py-3 px-4 text-slate-900 font-bold text-sm outline-none focus:border-purple-500 transition-all"
+                />
+              </div>
+            </div>
+            
+            <button
+              onClick={async () => {
+                if (!transferDetails.toLocation) {
+                  alert("Please select a destination location.");
+                  return;
+                }
+                
+                // Generate PDF First
+                generateTransferPDF(asset, transferDetails);
+                
+                // Update Asset in DB
+                setLoading(true);
+                await fetch('/api/assets', {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    ...asset,
+                    location: transferDetails.toLocation,
+                    employee: transferDetails.toEmployee,
+                  }),
+                });
+                setLoading(false);
+                window.location.reload();
+              }}
+              disabled={loading}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs tracking-widest uppercase shadow-lg shadow-purple-500/30 hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center gap-2"
+            >
+              <Send size={16} /> {loading ? 'PROCESSING...' : 'CONFIRM TRANSFER & PRINT RECEIPT'}
+            </button>
+          </div>
+        ) : (
         <div className="p-8 space-y-1">
           <Row icon={<User size={14} />} label="Employee" field="employee" />
           <Row icon={<MapPin size={14} />} label="Location" field="location" select={LOCATIONS} />
@@ -175,6 +265,7 @@ export default function AssetModal({ asset, onClose }) {
             </div>
           )}
         </div>
+        )}
       </motion.div>
     </motion.div>
   );
