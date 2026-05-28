@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Search, X, FilterX, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -175,12 +175,11 @@ export default function SmartSearch({ assets, onFilter }) {
     });
   }, [assets, debouncedQuery, statusFilters, locationFilters]);
 
-  // Bubble filtered results up to parent
-  // Using a callback ref pattern to avoid infinite loops
-  const stableFilter = useMemo(() => filteredAssets, [filteredAssets]);
-  useMemo(() => {
-    onFilter(stableFilter);
-  }, [stableFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Bubble filtered results up to parent — must be useEffect, not useMemo,
+  // to avoid the React "setState during render" warning.
+  useEffect(() => {
+    onFilter(filteredAssets);
+  }, [filteredAssets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeFilterCount = statusFilters.length + locationFilters.length;
 

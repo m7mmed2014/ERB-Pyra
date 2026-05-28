@@ -31,10 +31,24 @@ const ASSETS_DB_ID = process.env.NOTION_DATABASE_ID;
 
 const getSafe = (prop) => {
   if (!prop) return '';
-  if (prop.rich_text) return prop.rich_text[0]?.plain_text || '';
-  if (prop.title) return prop.title[0]?.plain_text || '';
-  if (prop.select) return prop.select.name || '';
-  if (prop.date) return prop.date.start || '';
+  if (prop.type === 'title')        return prop.title?.[0]?.plain_text        || '';
+  if (prop.type === 'rich_text')    return prop.rich_text?.[0]?.plain_text    || '';
+  if (prop.type === 'select')       return prop.select?.name                  || '';
+  if (prop.type === 'multi_select') return prop.multi_select?.map(x => x.name).join(', ') || '';
+  if (prop.type === 'number')       return prop.number != null ? String(prop.number) : '';
+  if (prop.type === 'url')          return prop.url                           || '';
+  if (prop.type === 'email')        return prop.email                         || '';
+  if (prop.type === 'phone_number') return prop.phone_number                  || '';
+  if (prop.type === 'checkbox')     return prop.checkbox ? 'Yes' : '';
+  if (prop.type === 'date')         return prop.date?.start                   || '';
+  if (prop.type === 'formula')      return String(prop.formula?.string || prop.formula?.number || '');
+  // legacy fallback (prop passed without .type)
+  if (prop.rich_text) return prop.rich_text?.[0]?.plain_text || '';
+  if (prop.title)     return prop.title?.[0]?.plain_text     || '';
+  if (prop.select)    return prop.select?.name               || '';
+  if (prop.date)      return prop.date?.start                || '';
+  if (prop.url)       return prop.url                        || '';
+  if (prop.number != null && typeof prop.number !== 'object') return String(prop.number);
   return '';
 };
 
@@ -156,6 +170,7 @@ const prepareProperties = (data) => {
   if (data.model) props['Model'] = { rich_text: [{ text: { content: data.model } }] };
   if (data.monitor) props['Monitor'] = { rich_text: [{ text: { content: data.monitor } }] };
   if (data.employee) props['Employee'] = { rich_text: [{ text: { content: data.employee } }] };
+  if (data.place) props['Place'] = { rich_text: [{ text: { content: data.place } }] };
   if (data.notes) props['Notes'] = { rich_text: [{ text: { content: data.notes } }] };
   if (data.password) props['Password'] = { rich_text: [{ text: { content: data.password } }] };
   if (data.cpu) props['CPU'] = { rich_text: [{ text: { content: data.cpu } }] };
@@ -392,4 +407,138 @@ export const createReport = async (data) => {
     parent: { database_id: REPORTS_DB_ID },
     properties: props,
   });
+};
+
+/* =========================================================
+   ACADEMY DATABASE logic — Filter assets for Academy/Schools
+   ========================================================= */
+
+/* ── Academy-specific page mapper (all columns from screenshot) ── */
+const mapAcademyPageToAsset = (page) => {
+  const p = page.properties;
+
+  // Helper: safely get multi_select as comma-joined string
+  const getMultiSelect = (prop) =>
+    prop?.multi_select?.map((x) => x.name).join(', ') || '';
+
+  // Helper: get file/URL from files property
+  const getFile = (prop) =>
+    prop?.files?.[0]?.file?.url || prop?.files?.[0]?.external?.url || null;
+
+  return {
+    id:         page.id,
+    // Core identification
+    code:       getSafe(p['Code']),
+    name:       getSafe(p['الأسم'] || p['Name'] || p['الاسم']),   // Arabic name field
+    employee:   getSafe(p['Employee']),
+    school:     getSafe(p['School']),                              // ← grouped by this
+
+    // Device specs
+    model:      getSafe(p['Model']),
+    kind:       getSafe(p['Kind'] || p['النوع']),                  // نوع الجهاز
+    os:         getSafe(p['Operating System'] || p['OS']),
+    cpu:        getSafe(p['CPU']),
+    ram:        getSafe(p['RAM']),
+    vega:       getSafe(p['VEGA']),
+    monitor:    getSafe(p['Monitor']),
+    hdd:        getSafe(p['Storage (HDD)']),
+    ssd:        getSafe(p['Storage (SSD)']),
+    mac:        getSafe(p['MAC']),
+
+    // Status & notes
+    status:     getSafe(p['Status']),
+    notes:      getSafe(p['Notes']),
+    tracker:    p['Tracker']?.url || getSafe(p['Tracker']) || '',
+    filesMedia: getFile(p['Files & media']),
+
+    // Keep location/place for backward compat
+    location:   getSafe(p['School']),
+    place:      getSafe(p['School']),
+  };
+};
+
+/**
+ * Fetches ALL assets from the dedicated Academy Notion DB.
+ * Falls back to filtering main DB by keyword if no Academy DB is configured.
+ */
+export const getAcademyAssets = async () => {
+  const academyDbId = process.env.NOTION_ACADEMY_DB_ID;
+  const CACHE_KEY = `academy:${academyDbId || 'filter'}`;
+
+  const cached = getCached(CACHE_KEY);
+  if (cached) return cached;
+
+  // ── Dedicated Academy DB ──────────────────────────────
+  if (academyDbId) {
+    try {
+      let allResults = [];
+      let cursor;
+
+      // Paginate through all records
+      do {
+        const response = await notion.databases.query({
+          database_id: academyDbId,
+          sorts: [{ property: 'School', direction: 'ascending' }],
+          ...(cursor ? { start_cursor: cursor } : {}),
+        });
+        allResults = allResults.concat(response.results);
+        cursor = response.has_more ? response.next_cursor : null;
+      } while (cursor);
+
+      const assets = allResults.map(mapAcademyPageToAsset);
+      setCache(CACHE_KEY, assets);
+      return assets;
+    } catch (error) {
+      console.error('❌ Academy DB Fetch Error:', error.message || error);
+      return [];
+    }
+  }
+
+  // ── Fallback: filter main DB by keyword ──────────────
+  const allAssets = await getAssets();
+  const ACADEMY_KEYWORDS = ['academy', 'school', 'مدرسة', 'أكاديمية', 'منهج'];
+  const result = allAssets.filter(asset => {
+    const loc   = (asset.location || '').toLowerCase();
+    const place = (asset.place    || '').toLowerCase();
+    return ACADEMY_KEYWORDS.some(kw => loc.includes(kw) || place.includes(kw));
+  });
+  setCache(CACHE_KEY, result);
+  return result;
+};
+
+/** Invalidate Academy cache after mutations */
+export const invalidateAcademyCache = () => {
+  const academyDbId = process.env.NOTION_ACADEMY_DB_ID;
+  _cache.delete(`academy:${academyDbId || 'filter'}`);
+};
+
+/**
+ * Groups Academy assets by the "School" field.
+ * Returns: [ { school, assets, stats } ] sorted alphabetically.
+ */
+export const getAcademyBySchool = async () => {
+  const assets = await getAcademyAssets();
+
+  const schoolMap = new Map();
+  assets.forEach(asset => {
+    const school = asset.school || asset.place || asset.location || 'Unknown School';
+    if (!schoolMap.has(school)) schoolMap.set(school, []);
+    schoolMap.get(school).push(asset);
+  });
+
+  const calcStats = (list) => ({
+    total:       list.length,
+    active:      list.filter(a => (a.status || '').toLowerCase().includes('active')).length,
+    maintenance: list.filter(a => (a.status || '').toLowerCase().includes('maint') || (a.status || '').toLowerCase().includes('under')).length,
+    broken:      list.filter(a => (a.status || '').toLowerCase().includes('broken')).length,
+    stock:       list.filter(a => (a.status || '').toLowerCase().includes('stock')).length,
+  });
+
+  return Array.from(schoolMap.entries())
+    .map(([school, schoolAssets]) => ({
+      school,
+      assets: schoolAssets,
+      stats:  calcStats(schoolAssets),
+    }))
+    .sort((a, b) => a.school.localeCompare(b.school, 'ar'));
 };

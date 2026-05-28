@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { LayoutDashboard, PlusCircle, Wrench, LogOut, Network, User } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Wrench, LogOut, Network, User, GraduationCap } from 'lucide-react';
 import { LOGO_PATH } from '@/utils/constants';
 import { useSession, signOut } from 'next-auth/react';
 
@@ -14,6 +14,7 @@ export default function Sidebar() {
     { name: 'Dashboard', icon: <LayoutDashboard size={20} />, path: '/' },
     { name: 'Maintenance', icon: <Wrench size={20} />, path: '/maintenance' },
     { name: 'Network Map', icon: <Network size={20} />, path: '/network' },
+    { name: 'Academy 26/27', icon: <GraduationCap size={20} />, path: '/academy' },
     { name: 'Register Asset', icon: <PlusCircle size={20} />, path: '/add', adminOnly: true },
   ];
 

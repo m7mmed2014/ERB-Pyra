@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/router';
+
 import Head from 'next/head';
 import QRCode from 'react-qr-code';
-import { getAssets } from '@/utils/notion';
+import { getAssets, getAcademyAssets } from '@/utils/notion';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from './api/auth/[...nextauth]';
 import {
@@ -21,8 +23,18 @@ export async function getServerSideProps(context) {
   if (!session) return { redirect: { destination: '/login', permanent: false } };
   if (session.user.role === 'employee')
     return { redirect: { destination: '/my-assets', permanent: false } };
-  const assets = await getAssets();
-  return { props: { assets } };
+  
+  const [mainAssets, academyAssets] = await Promise.all([
+    getAssets(),
+    getAcademyAssets()
+  ]);
+  
+  // Merge both lists
+  const assetsMap = new Map();
+  (mainAssets || []).forEach(a => assetsMap.set(a.id, a));
+  (academyAssets || []).forEach(a => assetsMap.set(a.id, a));
+  
+  return { props: { assets: Array.from(assetsMap.values()) } };
 }
 
 /* ─── Constants ─── */
@@ -124,6 +136,7 @@ function AssetLabel({ asset, size }) {
    MAIN PAGE
 ═══════════════════════════════════════════════ */
 export default function LabelsPage({ assets }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [locationFilter, setLocationFilter] = useState('all'); // location filter
   const [selected, setSelected] = useState(new Set());
@@ -132,6 +145,12 @@ export default function LabelsPage({ assets }) {
   const [size, setSize] = useState('medium');
   const [cols, setCols] = useState(3);
   const [showSettings, setShowSettings] = useState(false);
+
+  // Pre-fill search/location from URL query params (e.g. from Academy page)
+  useEffect(() => {
+    if (router.query.search) setSearch(String(router.query.search));
+    if (router.query.location) setLocationFilter(String(router.query.location));
+  }, [router.query]);
 
   // Build unique location list from actual assets data
   const locationOptions = useMemo(() => {
@@ -759,6 +778,17 @@ export default function LabelsPage({ assets }) {
           white-space: nowrap;
           -webkit-print-color-adjust: exact;
           print-color-adjust: exact;
+        }
+        .sticker-place {
+          font-size: .62em;
+          font-weight: 700;
+          color: #94a3b8;
+          text-align: center;
+          white-space: nowrap;
+          overflow: hidden;
+          max-width: 100%;
+          text-overflow: ellipsis;
+          padding: 0 4px;
         }
 
         /* Warning strip — Arabic legal style */

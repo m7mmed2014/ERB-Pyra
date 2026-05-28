@@ -374,309 +374,203 @@ export const generateHandoverPDF = (asset, employee = {}) => {
   doc.save(`Handover_Receipt_${asset.code || 'Asset'}_${now.toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
 };
 
-/* ================================================================== */
-/*  generateTransferPDF — IT Asset Transfer Receipt                     */
-/* ================================================================== */
-export const generateTransferPDF = (asset, transferDetails = {}) => {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const W = 210;
-  const H = 297;
-  const now = new Date();
-  
-  // Format Date and Time
-  const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
-  const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const docNo = `TRF-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  /* ---- COLORS ---- */
+/*  Usage: generateAcademyPDF(schools) where schools = [{ school, assets, stats }] */
+/* ================================================================== */
+export const generateAcademyPDF = (schools) => {
+  // Landscape for all the columns
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const W = 297; // landscape width
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+
+  /* ---- BRAND COLORS ---- */
   const ORANGE = [234, 88, 12];
   const DARK   = [15, 23, 42];
   const GRAY   = [100, 116, 139];
   const LIGHT  = [248, 250, 252];
   const WHITE  = [255, 255, 255];
-  const BORDER = [226, 232, 240];
+  const GREEN  = [22, 163, 74];
+  const AMBER  = [217, 119, 6];
+  const RED    = [220, 38, 38];
+  const SLATE  = [100, 116, 139];
 
-  /* ------------------------------------------------------------------ */
-  /* WATERMARK (Background)                                             */
-  /* ------------------------------------------------------------------ */
-  doc.setTextColor(245, 247, 250); // Very faint gray
-  doc.setFontSize(60);
-  doc.setFont('helvetica', 'bold');
-  doc.text('INTERNAL TRANSFER', W / 2, H / 2 - 15, { align: 'center', angle: 45 });
-  doc.text('PRO PYRAMAKERZ', W / 2, H / 2 + 15, { align: 'center', angle: 45 });
+  const totalAssets = schools.reduce((s, sc) => s + sc.stats.total, 0);
+  const totalActive = schools.reduce((s, sc) => s + sc.stats.active, 0);
+  const totalMaint  = schools.reduce((s, sc) => s + sc.stats.maintenance, 0);
+  const totalBroken = schools.reduce((s, sc) => s + sc.stats.broken, 0);
 
-  /* ------------------------------------------------------------------ */
-  /* HEADER (Dark Theme)                                                */
-  /* ------------------------------------------------------------------ */
-  doc.setFillColor(...DARK);
-  doc.rect(0, 0, W, 40, 'F');
-  
-  // Orange accent line
+  /* ================================================================ */
+  /* HEADER BAND                                                        */
+  /* ================================================================ */
   doc.setFillColor(...ORANGE);
-  doc.rect(0, 40, W, 2, 'F');
+  doc.rect(0, 0, W, 28, 'F');
 
-  // Company Name
   doc.setTextColor(...WHITE);
-  doc.setFontSize(24);
+  doc.setFontSize(16);
   doc.setFont('helvetica', 'bold');
-  doc.text('PYRAMAKERZ', 15, 20);
-
-  // Subtitle
-  doc.setTextColor(148, 163, 184); // slate-400
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Global IT Infrastructure & Asset Management', 15, 26);
-  doc.text('www.pyramakerz.com', 15, 31);
-
-  // Right Side Header (Doc Info)
-  doc.setTextColor(...WHITE);
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text('ASSET TRANSFER', W - 15, 20, { align: 'right' });
-  doc.text('RECEIPT', W - 15, 26, { align: 'right' });
-
-  doc.setTextColor(148, 163, 184);
+  doc.text('PYRAMAKERZ', 14, 11);
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.text(`Doc Ref: ${docNo}`, W - 15, 33, { align: 'right' });
-  doc.text(`Date: ${dateStr} ${timeStr}`, W - 15, 38, { align: 'right' });
+  doc.text('Pro Pyramakerz Global — IT Department', 14, 17);
 
-  let y = 52;
-
-  /* ------------------------------------------------------------------ */
-  /* TRANSFER ROUTE CARDS (From -> To)                                  */
-  /* ------------------------------------------------------------------ */
-  const cardW = (W - 35) / 2;
-  
-  // "FROM" Card
-  doc.setFillColor(...LIGHT);
-  doc.setDrawColor(...BORDER);
-  doc.roundedRect(15, y, cardW, 35, 3, 3, 'FD');
-  
-  doc.setFillColor(...ORANGE);
-  doc.roundedRect(15, y, cardW, 8, 3, 3, 'F');
-  // fix bottom corners of header to be square
-  doc.rect(15, y + 5, cardW, 3, 'F'); 
-  
-  doc.setTextColor(...WHITE);
-  doc.setFontSize(9);
+  doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
-  doc.text('ISSUING ORIGIN (FROM)', 15 + cardW / 2, y + 5.5, { align: 'center' });
+  doc.text('ACADEMY 26/27', W - 14, 11, { align: 'right' });
+  doc.setFontSize(7.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Date: ${dateStr}`, W - 14, 17, { align: 'right' });
+  doc.text(`Schools: ${schools.length}  |  Total Devices: ${totalAssets}`, W - 14, 23, { align: 'right' });
 
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.text('Branch / Location', 20, y + 15);
-  doc.setTextColor(...DARK);
-  doc.setFontSize(10);
-  doc.text(transferDetails.fromLocation || 'N/A', 20, y + 20);
-  
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.text('Responsible Employee', 20, y + 27);
-  doc.setTextColor(...DARK);
-  doc.setFontSize(10);
-  doc.text(transferDetails.fromEmployee || 'Stock', 20, y + 32);
-
-  // "TO" Card
-  const toX = 15 + cardW + 5;
-  doc.setFillColor(...LIGHT);
-  doc.setDrawColor(...BORDER);
-  doc.roundedRect(toX, y, cardW, 35, 3, 3, 'FD');
-  
+  // Title pill
   doc.setFillColor(...DARK);
-  doc.roundedRect(toX, y, cardW, 8, 3, 3, 'F');
-  doc.rect(toX, y + 5, cardW, 3, 'F'); 
-
+  doc.roundedRect(14, 32, W - 28, 10, 2, 2, 'F');
   doc.setTextColor(...WHITE);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
-  doc.text('DESTINATION (TO)', toX + cardW / 2, y + 5.5, { align: 'center' });
+  doc.text('ACADEMY ASSETS REPORT — Academic Year 2026 / 2027', W / 2, 39, { align: 'center' });
 
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.text('Branch / Location', toX + 5, y + 15);
-  doc.setTextColor(...DARK);
-  doc.setFontSize(10);
-  doc.text(transferDetails.toLocation || 'N/A', toX + 5, y + 20);
-  
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.text('Responsible Employee', toX + 5, y + 27);
-  doc.setTextColor(...DARK);
-  doc.setFontSize(10);
-  doc.text(transferDetails.toEmployee || 'Stock', toX + 5, y + 32);
-
-  y += 45;
-
-  /* ------------------------------------------------------------------ */
-  /* ASSET SPECIFICATIONS                                              */
-  /* ------------------------------------------------------------------ */
-  doc.setTextColor(...DARK);
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Asset Specifications', 15, y);
-  
-  doc.setDrawColor(...ORANGE);
-  doc.setLineWidth(0.7);
-  doc.line(15, y + 2, 25, y + 2);
-  
-  y += 6;
-
-  autoTable(doc, {
-    startY: y,
-    head: [['Specification', 'Details']],
-    body: [
-      ['Asset Code (ID)',     asset.code        || '—'],
-      ['Device Model',   asset.model       || '—'],
-      ['Processor (CPU)', asset.cpu        || '—'],
-      ['Memory (RAM)',   asset.ram         || '—'],
-      ['Storage Space', `${asset.ssd || ''} ${asset.hdd || ''}`.trim() || '—'],
-      ['Operating System', asset.os        || '—'],
-      ['MAC Address',    asset.mac         || '—'],
-      ['Status Before Transfer', asset.status || '—'],
-    ],
-    headStyles: {
-      fillColor: DARK,
-      textColor: WHITE,
-      fontStyle: 'bold',
-      fontSize: 9,
-      cellPadding: 5,
-    },
-    bodyStyles: {
-      fontSize: 9,
-      textColor: DARK,
-      cellPadding: 4,
-    },
-    alternateRowStyles: { fillColor: LIGHT },
-    columnStyles: {
-      0: { fontStyle: 'bold', cellWidth: 60, textColor: GRAY },
-      1: { cellWidth: 'auto' },
-    },
-    margin: { left: 15, right: 15 },
-    tableLineColor: BORDER,
-    tableLineWidth: 0.1,
+  /* ================================================================ */
+  /* SUMMARY STATS ROW                                                  */
+  /* ================================================================ */
+  let y = 48;
+  const boxW = (W - 28 - 18) / 4;
+  [
+    { label: 'TOTAL ASSETS', value: totalAssets, color: DARK },
+    { label: 'ACTIVE',       value: totalActive, color: GREEN },
+    { label: 'MAINTENANCE',  value: totalMaint,  color: AMBER },
+    { label: 'BROKEN/STOCK', value: totalBroken, color: RED },
+  ].forEach((box, i) => {
+    const x = 14 + i * (boxW + 6);
+    doc.setFillColor(...box.color);
+    doc.roundedRect(x, y, boxW, 16, 2, 2, 'F');
+    doc.setTextColor(...WHITE);
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text(String(box.value), x + boxW / 2, y + 10, { align: 'center' });
+    doc.setFontSize(5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(box.label, x + boxW / 2, y + 14.5, { align: 'center' });
   });
 
-  y = doc.lastAutoTable.finalY + 15;
+  y += 22;
 
-  /* ------------------------------------------------------------------ */
-  /* TRANSFER PROTOCOL (T&C)                                           */
-  /* ------------------------------------------------------------------ */
-  if (y > 200) {
-    doc.addPage();
-    y = 20;
-  }
+  /* ================================================================ */
+  /* SCHOOLS — one table per school                                     */
+  /* ================================================================ */
+  schools.forEach((school) => {
+    if (y > 170) { doc.addPage(); y = 14; }
 
-  doc.setTextColor(...DARK);
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Transfer Protocol & Agreement', 15, y);
-  
-  doc.setDrawColor(...ORANGE);
-  doc.setLineWidth(0.7);
-  doc.line(15, y + 2, 25, y + 2);
-  
-  y += 8;
+    // School banner
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(14, y, W - 28, 12, 2, 2, 'FD');
+    doc.setFillColor(...ORANGE);
+    doc.roundedRect(14, y, 4, 12, 1, 1, 'F');
 
-  const terms = [
-    '• The receiving party assumes full custody and responsibility for the asset listed above upon signing.',
-    '• The asset must be inspected upon arrival; any transit damages must be reported to IT within 24 hours.',
-    '• This document invalidates any previous custody receipts for the specified asset code.',
-    '• Unauthorized modifications or dismantling of the asset are strictly prohibited under company policy.',
-  ];
+    doc.setTextColor(...DARK);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text(school.school, 22, y + 8);
 
-  doc.setFontSize(8.5);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(71, 85, 105); // slate-600
+    doc.setFontSize(6.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...GRAY);
+    doc.text(
+      `Total: ${school.stats.total}  |  Active: ${school.stats.active}  |  Maintenance: ${school.stats.maintenance}  |  Broken: ${school.stats.broken}  |  Stock: ${school.stats.stock}`,
+      W - 18, y + 8, { align: 'right' }
+    );
 
-  terms.forEach((line) => {
-    const wrapped = doc.splitTextToSize(line, W - 30);
-    doc.text(wrapped, 15, y);
-    y += wrapped.length * 5 + 2;
+    y += 14;
+
+    if (school.assets.length === 0) {
+      doc.setFontSize(7); doc.setTextColor(...GRAY);
+      doc.text('No devices registered.', 22, y + 5);
+      y += 10; return;
+    }
+
+    autoTable(doc, {
+      startY: y,
+      head: [['#', 'Code', 'Employee', 'Kind', 'Model', 'OS', 'CPU', 'RAM', 'VEGA', 'Monitor', 'HDD', 'SSD', 'MAC', 'Status']],
+      body: school.assets.map((a, idx) => [
+        idx + 1,
+        a.code     || '',
+        a.employee || '',
+        a.kind     || '',
+        a.model    || '',
+        a.os       || '',
+        a.cpu      || '',
+        a.ram      || '',
+        a.vega     || '',
+        a.monitor  || '',
+        a.hdd      || '',
+        a.ssd      || '',
+        a.mac      || '',
+        a.status   || '',
+      ]),
+      headStyles: {
+        fillColor: [51, 65, 85],
+        textColor: WHITE,
+        fontStyle: 'bold',
+        fontSize: 6.5,
+        cellPadding: 2,
+        halign: 'center',
+      },
+      bodyStyles: { fontSize: 6.5, cellPadding: 1.8, textColor: DARK },
+      alternateRowStyles: { fillColor: LIGHT },
+      didParseCell: (data) => {
+        // Color-code Status column (index 13)
+        if (data.section === 'body' && data.column.index === 13) {
+          const val = (data.cell.raw || '').toLowerCase();
+          if (val.includes('active'))                               { data.cell.styles.textColor = GREEN; data.cell.styles.fontStyle = 'bold'; }
+          else if (val.includes('maint') || val.includes('under'))  { data.cell.styles.textColor = AMBER; data.cell.styles.fontStyle = 'bold'; }
+          else if (val.includes('broken'))                          { data.cell.styles.textColor = RED;   data.cell.styles.fontStyle = 'bold'; }
+          else if (val.includes('stock'))                           { data.cell.styles.textColor = SLATE; }
+        }
+        // Row number column — grey
+        if (data.section === 'body' && data.column.index === 0) {
+          data.cell.styles.textColor = GRAY;
+        }
+      },
+      columnStyles: {
+        0:  { cellWidth: 8,  halign: 'center' },  // #
+        1:  { cellWidth: 18 },                     // Code
+        2:  { cellWidth: 26 },                     // Employee
+        3:  { cellWidth: 16 },                     // Kind
+        4:  { cellWidth: 32 },                     // Model
+        5:  { cellWidth: 22 },                     // OS
+        6:  { cellWidth: 26 },                     // CPU
+        7:  { cellWidth: 12 },                     // RAM
+        8:  { cellWidth: 14 },                     // VEGA
+        9:  { cellWidth: 22 },                     // Monitor
+        10: { cellWidth: 14 },                     // HDD
+        11: { cellWidth: 14 },                     // SSD
+        12: { cellWidth: 28 },                     // MAC
+        13: { cellWidth: 17 },                     // Status
+      },
+      margin: { left: 14, right: 14 },
+      tableLineColor: [226, 232, 240],
+      tableLineWidth: 0.12,
+    });
+
+    y = doc.lastAutoTable.finalY + 8;
   });
 
-  y += 10;
-
-  /* ------------------------------------------------------------------ */
-  /* AUTHORIZATION SIGNATURES                                          */
-  /* ------------------------------------------------------------------ */
-  if (y > 230) {
-    doc.addPage();
-    y = 20;
-  }
-
-  doc.setFillColor(...LIGHT);
-  doc.setDrawColor(...BORDER);
-  doc.roundedRect(15, y, W - 30, 45, 3, 3, 'FD');
-
-  const sigBlockW = (W - 40) / 3;
-
-  // 1. IT Admin (Authorizer)
-  let sigX = 20;
-  doc.setTextColor(...DARK);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  doc.text('AUTHORIZED BY (IT)', sigX, y + 8);
-  
-  doc.setDrawColor(203, 213, 225); // slate-300
-  doc.setLineWidth(0.5);
-  doc.line(sigX, y + 30, sigX + sigBlockW - 10, y + 30);
-  
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Signature & Date', sigX, y + 35);
-
-  // 2. Sender
-  sigX += sigBlockW;
-  doc.setTextColor(...DARK);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  doc.text('ISSUING PARTY', sigX, y + 8);
-  
-  doc.setDrawColor(203, 213, 225);
-  doc.line(sigX, y + 30, sigX + sigBlockW - 10, y + 30);
-  
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Signature & Date', sigX, y + 35);
-
-  // 3. Receiver
-  sigX += sigBlockW;
-  doc.setTextColor(...DARK);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'bold');
-  doc.text('RECEIVING PARTY', sigX, y + 8);
-  
-  doc.setDrawColor(203, 213, 225);
-  doc.line(sigX, y + 30, sigX + sigBlockW - 10, y + 30);
-  
-  doc.setTextColor(...GRAY);
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Signature & Date', sigX, y + 35);
-
-  /* ------------------------------------------------------------------ */
-  /* FOOTER                                                             */
-  /* ------------------------------------------------------------------ */
+  /* ================================================================ */
+  /* FOOTER (all pages)                                                 */
+  /* ================================================================ */
   const pageCount = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
-    const pageH = doc.internal.pageSize.getHeight();
-    const pageW = doc.internal.pageSize.getWidth();
-
-    doc.setFillColor(...ORANGE);
-    doc.rect(0, pageH - 5, pageW, 5, 'F');
-
-    doc.setFontSize(7);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...WHITE);
-    doc.text('PRO PYRAMAKERZ GLOBAL', 15, pageH - 1.5);
-    
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Page ${i} of ${pageCount}  •  ${docNo}`, pageW - 15, pageH - 1.5, { align: 'right' });
+    const pH = doc.internal.pageSize.getHeight();
+    const pW = doc.internal.pageSize.getWidth();
+    doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.3);
+    doc.line(14, pH - 10, pW - 14, pH - 10);
+    doc.setFontSize(6.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...GRAY);
+    doc.text('Pro Pyramakerz Global — Academy IT Report | Confidential', 14, pH - 5);
+    doc.text(`Page ${i} of ${pageCount}  |  ${dateStr}`, pW - 14, pH - 5, { align: 'right' });
   }
 
-  doc.save(`Transfer_Receipt_${asset.code || 'Asset'}_${now.toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
+  doc.save(`Academy_26-27_Report_${now.toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
 };
+
