@@ -370,207 +370,297 @@ export const generateHandoverPDF = (asset, employee = {}) => {
     doc.text('Pro Pyramakerz Global — Confidential IT Document', 14, pageH - 7);
     doc.text(`Page ${i} of ${pageCount}  |  Doc: ${docNo}`, pageW - 14, pageH - 7, { align: 'right' });
   }
-
   doc.save(`Handover_Receipt_${asset.code || 'Asset'}_${now.toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
 };
 
-
+/* ================================================================== */
+/*  generateAcademyPDF — HTML-based print report                       */
+/*  Matches the "Technical Inspection Report" design template exactly  */
 /*  Usage: generateAcademyPDF(schools) where schools = [{ school, assets, stats }] */
 /* ================================================================== */
 export const generateAcademyPDF = (schools) => {
-  // Landscape for all the columns
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const W = 297; // landscape width
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
 
-  /* ---- BRAND COLORS ---- */
-  const ORANGE = [234, 88, 12];
-  const DARK   = [15, 23, 42];
-  const GRAY   = [100, 116, 139];
-  const LIGHT  = [248, 250, 252];
-  const WHITE  = [255, 255, 255];
-  const GREEN  = [22, 163, 74];
-  const AMBER  = [217, 119, 6];
-  const RED    = [220, 38, 38];
-  const SLATE  = [100, 116, 139];
+  /* ── Helpers ── */
+  const statusRemarkClass = (status) => {
+    if (!status) return 'remark-ok';
+    const s = status.toLowerCase();
+    if (s.includes('broken') || s.includes('dead') || s.includes('fail')) return 'remark-err';
+    if (s.includes('maint') || s.includes('under') || s.includes('damage')) return 'remark-warn';
+    if (s.includes('active')) return 'remark-ok';
+    return 'remark-ok';
+  };
 
-  const totalAssets = schools.reduce((s, sc) => s + sc.stats.total, 0);
-  const totalActive = schools.reduce((s, sc) => s + sc.stats.active, 0);
-  const totalMaint  = schools.reduce((s, sc) => s + sc.stats.maintenance, 0);
-  const totalBroken = schools.reduce((s, sc) => s + sc.stats.broken, 0);
+  const statusRemarkText = (asset) => {
+    const s = (asset.status || '').toLowerCase();
+    if (s.includes('active')) return 'No issues noted';
+    if (s.includes('stock')) return 'In stock';
+    if (asset.status) return asset.status;
+    return 'No issues noted';
+  };
 
-  /* ================================================================ */
-  /* HEADER BAND                                                        */
-  /* ================================================================ */
-  doc.setFillColor(...ORANGE);
-  doc.rect(0, 0, W, 28, 'F');
+  const specTag = (val, warn = false) => {
+    if (!val) return '<span style="color:#94a3b8">—</span>';
+    const cls = warn ? 'spec-tag spec-tag-warn' : 'spec-tag';
+    return `<span class="${cls}">${val}</span>`;
+  };
 
-  doc.setTextColor(...WHITE);
-  doc.setFontSize(16);
-  doc.setFont('helvetica', 'bold');
-  doc.text('PYRAMAKERZ', 14, 11);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Pro Pyramakerz Global — IT Department', 14, 17);
+  const isWarnRAM = (ram) => ram && ram.toLowerCase().includes('ddr3');
 
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text('ACADEMY 26/27', W - 14, 11, { align: 'right' });
-  doc.setFontSize(7.5);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Date: ${dateStr}`, W - 14, 17, { align: 'right' });
-  doc.text(`Schools: ${schools.length}  |  Total Devices: ${totalAssets}`, W - 14, 23, { align: 'right' });
+  /* ── Build school sections ── */
+  const schoolSections = schools.map((sc, idx) => {
+    const rows = sc.assets.map((a, i) => {
+      const remarkClass = statusRemarkClass(a.status);
+      const remarkText = statusRemarkText(a);
+      const rowBg =
+        remarkClass === 'remark-err' ? 'background-color:#fef2f2;' :
+        remarkClass === 'remark-warn' ? 'background-color:#fffbeb;' : '';
 
-  // Title pill
-  doc.setFillColor(...DARK);
-  doc.roundedRect(14, 32, W - 28, 10, 2, 2, 'F');
-  doc.setTextColor(...WHITE);
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.text('ACADEMY ASSETS REPORT — Academic Year 2026 / 2027', W / 2, 39, { align: 'center' });
+      return `
+        <tr style="${rowBg}">
+          <td style="text-align:center;color:#94a3b8;font-weight:700;">${i + 1}</td>
+          <td class="device-code">${a.code || '—'}</td>
+          <td style="font-weight:600;">${a.model || '—'}</td>
+          <td>${specTag(a.cpu)}</td>
+          <td>${specTag(a.ram, isWarnRAM(a.ram))}</td>
+          <td>${specTag(a.ssd || a.hdd)}</td>
+          <td>${a.monitor || '—'}</td>
+          <td>${a.vega ? specTag(a.vega) : '<span style="color:#94a3b8;font-style:italic;">—</span>'}</td>
+          <td>${a.os ? `<span class="spec-tag" style="font-size:11px;">${a.os}</span>` : '<span style="color:#94a3b8">—</span>'}</td>
+          <td class="remark-text ${remarkClass}">${remarkText}</td>
+        </tr>`;
+    }).join('');
 
-  /* ================================================================ */
-  /* SUMMARY STATS ROW                                                  */
-  /* ================================================================ */
-  let y = 48;
-  const boxW = (W - 28 - 18) / 4;
-  [
-    { label: 'TOTAL ASSETS', value: totalAssets, color: DARK },
-    { label: 'ACTIVE',       value: totalActive, color: GREEN },
-    { label: 'MAINTENANCE',  value: totalMaint,  color: AMBER },
-    { label: 'BROKEN/STOCK', value: totalBroken, color: RED },
-  ].forEach((box, i) => {
-    const x = 14 + i * (boxW + 6);
-    doc.setFillColor(...box.color);
-    doc.roundedRect(x, y, boxW, 16, 2, 2, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    doc.text(String(box.value), x + boxW / 2, y + 10, { align: 'center' });
-    doc.setFontSize(5.5);
-    doc.setFont('helvetica', 'normal');
-    doc.text(box.label, x + boxW / 2, y + 14.5, { align: 'center' });
-  });
+    const pageBreak = idx > 0 ? '<div class="page-break"></div>' : '';
 
-  y += 22;
+    return `
+      ${pageBreak}
+      <section class="school-card">
+        <h2 class="school-header">
+          <i class="fas fa-laptop-code" style="color:var(--primary);"></i>
+          ${sc.school}
+          <span style="margin-left:auto;font-size:13px;font-weight:500;color:var(--text-muted);">
+            ${sc.stats.total} Devices &nbsp;·&nbsp;
+            <span style="color:#16a34a;">${sc.stats.active} Active</span>
+            ${sc.stats.maintenance > 0 ? `&nbsp;·&nbsp;<span style="color:#d97706;">${sc.stats.maintenance} Maint.</span>` : ''}
+            ${sc.stats.broken > 0 ? `&nbsp;·&nbsp;<span style="color:#b91c1c;">${sc.stats.broken} Issues</span>` : ''}
+          </span>
+        </h2>
+        <div class="table-section">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:40px;text-align:center;">#</th>
+                <th>Device Code</th>
+                <th>Model</th>
+                <th>CPU</th>
+                <th>RAM</th>
+                <th>Storage</th>
+                <th>Display</th>
+                <th>VEGA</th>
+                <th>OS</th>
+                <th>Inspection Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows}
+            </tbody>
+          </table>
+        </div>
+      </section>`;
+  }).join('');
 
-  /* ================================================================ */
-  /* SCHOOLS — one table per school                                     */
-  /* ================================================================ */
-  schools.forEach((school) => {
-    if (y > 170) { doc.addPage(); y = 14; }
-
-    // School banner
-    doc.setFillColor(241, 245, 249);
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(14, y, W - 28, 12, 2, 2, 'FD');
-    doc.setFillColor(...ORANGE);
-    doc.roundedRect(14, y, 4, 12, 1, 1, 'F');
-
-    doc.setTextColor(...DARK);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.text(school.school, 22, y + 8);
-
-    doc.setFontSize(6.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...GRAY);
-    doc.text(
-      `Total: ${school.stats.total}  |  Active: ${school.stats.active}  |  Maintenance: ${school.stats.maintenance}  |  Broken: ${school.stats.broken}  |  Stock: ${school.stats.stock}`,
-      W - 18, y + 8, { align: 'right' }
-    );
-
-    y += 14;
-
-    if (school.assets.length === 0) {
-      doc.setFontSize(7); doc.setTextColor(...GRAY);
-      doc.text('No devices registered.', 22, y + 5);
-      y += 10; return;
+  /* ── Full HTML document ── */
+  const html = `<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Technology Assets Inspection Report | Pyramakerz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    :root {
+      --primary: #f37021;
+      --secondary: #1e293b;
+      --bg-body: #f4f7f9;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 4px 20px rgba(0,0,0,0.04);
     }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      padding: 20px;
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+    }
+    .report-wrapper {
+      max-width: 1250px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 25px;
+    }
+    /* Export button */
+    .export-section { display: flex; justify-content: flex-end; margin-bottom: -15px; }
+    .export-btn {
+      background-color: var(--secondary);
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .export-btn:hover { background-color: #0f172a; transform: translateY(-1px); }
+    /* Header */
+    .main-header {
+      background: var(--bg-card);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      border-top: 8px solid var(--primary);
+      padding: 30px 40px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header-logo img { height: 55px; object-fit: contain; }
+    .header-title {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+    .header-title h1 { font-size: 24px; font-weight: 800; color: var(--secondary); margin: 0; letter-spacing: -0.5px; }
+    .header-title p { color: var(--primary); font-weight: 700; margin: 0; font-size: 16px; }
+    /* School card */
+    .school-card {
+      background: var(--bg-card);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .school-header {
+      background-color: #f8fafc;
+      padding: 20px 40px;
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--secondary);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    /* Table */
+    .table-section { padding: 15px 40px 30px 40px; overflow-x: auto; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    th {
+      background-color: var(--secondary);
+      color: #ffffff;
+      padding: 16px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      text-align: left;
+    }
+    td { padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: #334155; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background-color: #f8fafc; }
+    .device-code { color: var(--primary); font-weight: 800; font-family: monospace; font-size: 14px; }
+    .spec-tag {
+      background: #f1f5f9; border: 1px solid #e2e8f0; padding: 4px 8px; border-radius: 6px;
+      font-size: 12px; font-family: monospace; font-weight: 600; color: var(--secondary); display: inline-block;
+    }
+    .spec-tag-warn { background: #fff7ed; border: 1px solid #fed7aa; color: #c2410c; }
+    .remark-text { font-size: 13px; font-weight: 500; }
+    .remark-ok { color: #94a3b8; font-style: italic; }
+    .remark-warn { color: #b45309; font-weight: 700; }
+    .remark-err { color: #b91c1c; font-weight: 700; }
+    /* Footer sign-off */
+    .footer-container { display: flex; flex-direction: column; gap: 15px; margin-top: 10px; }
+    .signoff-section {
+      background: var(--bg-card); border-radius: 12px; padding: 25px;
+      text-align: center; box-shadow: var(--shadow); border: 1px solid var(--border);
+    }
+    .signoff-section p.auth { color: var(--text-muted); margin: 0 0 5px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; }
+    .signoff-section .inspector-name { font-size: 20px; font-weight: 800; color: var(--secondary); margin: 0; }
+    .signoff-section .inspector-title { font-size: 13px; color: var(--primary); font-weight: 600; margin-top: 4px; }
+    /* Page break */
+    .page-break { page-break-before: always; }
+    /* Print */
+    @media print {
+      @page { size: A4 portrait; margin: 8mm; }
+      body { background: white; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      .export-section { display: none !important; }
+      .report-wrapper { gap: 15px; }
+      .main-header { border-top: 6px solid var(--primary); box-shadow: none; border: 1px solid #e2e8f0; padding: 15px 25px; }
+      .header-logo img { height: 40px; }
+      .school-card { box-shadow: none; border: 1px solid #e2e8f0; page-break-inside: avoid; break-inside: avoid; }
+      .school-header { padding: 10px 20px; font-size: 16px; }
+      .table-section { padding: 10px 20px 15px 20px; }
+      th { background-color: #1e293b !important; color: #fff !important; padding: 8px; font-size: 11px; }
+      td { padding: 6px 8px; font-size: 11px; }
+      .spec-tag { font-size: 10px; padding: 2px 6px; }
+      tr { page-break-inside: avoid; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<div class="report-wrapper">
 
-    autoTable(doc, {
-      startY: y,
-      head: [['#', 'Code', 'Employee', 'Kind', 'Model', 'OS', 'CPU', 'RAM', 'VEGA', 'Monitor', 'HDD', 'SSD', 'MAC', 'Status']],
-      body: school.assets.map((a, idx) => [
-        idx + 1,
-        a.code     || '',
-        a.employee || '',
-        a.kind     || '',
-        a.model    || '',
-        a.os       || '',
-        a.cpu      || '',
-        a.ram      || '',
-        a.vega     || '',
-        a.monitor  || '',
-        a.hdd      || '',
-        a.ssd      || '',
-        a.mac      || '',
-        a.status   || '',
-      ]),
-      headStyles: {
-        fillColor: [51, 65, 85],
-        textColor: WHITE,
-        fontStyle: 'bold',
-        fontSize: 6.5,
-        cellPadding: 2,
-        halign: 'center',
-      },
-      bodyStyles: { fontSize: 6.5, cellPadding: 1.8, textColor: DARK },
-      alternateRowStyles: { fillColor: LIGHT },
-      didParseCell: (data) => {
-        // Color-code Status column (index 13)
-        if (data.section === 'body' && data.column.index === 13) {
-          const val = (data.cell.raw || '').toLowerCase();
-          if (val.includes('active'))                               { data.cell.styles.textColor = GREEN; data.cell.styles.fontStyle = 'bold'; }
-          else if (val.includes('maint') || val.includes('under'))  { data.cell.styles.textColor = AMBER; data.cell.styles.fontStyle = 'bold'; }
-          else if (val.includes('broken'))                          { data.cell.styles.textColor = RED;   data.cell.styles.fontStyle = 'bold'; }
-          else if (val.includes('stock'))                           { data.cell.styles.textColor = SLATE; }
-        }
-        // Row number column — grey
-        if (data.section === 'body' && data.column.index === 0) {
-          data.cell.styles.textColor = GRAY;
-        }
-      },
-      columnStyles: {
-        0:  { cellWidth: 8,  halign: 'center' },  // #
-        1:  { cellWidth: 18 },                     // Code
-        2:  { cellWidth: 26 },                     // Employee
-        3:  { cellWidth: 16 },                     // Kind
-        4:  { cellWidth: 32 },                     // Model
-        5:  { cellWidth: 22 },                     // OS
-        6:  { cellWidth: 26 },                     // CPU
-        7:  { cellWidth: 12 },                     // RAM
-        8:  { cellWidth: 14 },                     // VEGA
-        9:  { cellWidth: 22 },                     // Monitor
-        10: { cellWidth: 14 },                     // HDD
-        11: { cellWidth: 14 },                     // SSD
-        12: { cellWidth: 28 },                     // MAC
-        13: { cellWidth: 17 },                     // Status
-      },
-      margin: { left: 14, right: 14 },
-      tableLineColor: [226, 232, 240],
-      tableLineWidth: 0.12,
-    });
+  <div class="export-section">
+    <button class="export-btn" onclick="window.print()">
+      <i class="fas fa-file-pdf"></i> Export to PDF / Print
+    </button>
+  </div>
 
-    y = doc.lastAutoTable.finalY + 8;
-  });
+  <header class="main-header">
+    <div class="header-logo">
+      <img src="https://www.pyramakerz.com/assets/img/logo-orange.png" alt="Pyramakerz">
+    </div>
+    <div class="header-title">
+      <h1>Technology Assets Inspection &amp; Verification Report</h1>
+      <p>${schools.map(s => s.school).join(' · ')}</p>
+      <p style="font-size:13px;color:var(--text-muted);font-weight:500;">${dateStr}</p>
+    </div>
+  </header>
 
-  /* ================================================================ */
-  /* FOOTER (all pages)                                                 */
-  /* ================================================================ */
-  const pageCount = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    const pH = doc.internal.pageSize.getHeight();
-    const pW = doc.internal.pageSize.getWidth();
-    doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.3);
-    doc.line(14, pH - 10, pW - 14, pH - 10);
-    doc.setFontSize(6.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...GRAY);
-    doc.text('Pro Pyramakerz Global — Academy IT Report | Confidential', 14, pH - 5);
-    doc.text(`Page ${i} of ${pageCount}  |  ${dateStr}`, pW - 14, pH - 5, { align: 'right' });
+  ${schoolSections}
+
+  <div class="footer-container">
+    <div class="signoff-section">
+      <p class="auth">Technical Assessment Conducted By</p>
+      <h3 class="inspector-name">Eng. Mohamed Mabrouk</h3>
+      <div class="inspector-title">IT Specialist | Pro Pyramakerz Global &copy; 2026</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>`;
+
+  /* ── Open in new window and trigger print ── */
+  const win = window.open('', '_blank', 'width=1300,height=900');
+  if (!win) {
+    alert('Please allow pop-ups for this site to generate the report.');
+    return;
   }
-
-  doc.save(`Academy_26-27_Report_${now.toLocaleDateString('en-GB').replace(/\//g, '-')}.pdf`);
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
 };
-
